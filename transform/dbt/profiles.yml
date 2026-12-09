@@ -1,0 +1,8 @@
+deallens:
+  target: local
+  outputs:
+    # Local-first: one DuckDB file under the git-ignored data directory, reading bronze Parquet.
+    local:
+      type: duckdb
+      path: "{{ env_var('DEALLENS_DATA_DIR', 'data') }}/warehouse/deallens.duckdb"
+      threads: 4

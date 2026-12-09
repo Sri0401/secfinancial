@@ -14,6 +14,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+transform = [
+    "dbt-core>=1.10,<2",
+    "dbt-duckdb>=1.10,<2",
+]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",

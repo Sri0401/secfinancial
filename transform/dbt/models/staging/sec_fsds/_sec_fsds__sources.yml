@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: sec_fsds
+    description: >
+      Bronze SEC Financial Statement Data Sets: one Parquet file per table and quarter, landed by
+      `deallens-fsds bronze`. Every value is text exactly as filed; each row carries lineage
+      columns (_source_quarter, _source_url, _source_sha256, _retrieved_at).
+      Source: U.S. Securities and Exchange Commission, Financial Statement Data Sets
+      (https://www.sec.gov/data/financial-statement-data-sets).
+    meta:
+      # dbt-duckdb reads the source straight from Parquet; {name} is the table name below.
+      # DEALLENS_DATA_DIR is the same setting the ingestion code uses (see .env.example);
+      # a relative path resolves from the directory dbt runs in (the repository root).
+      external_location: "read_parquet('{{ env_var('DEALLENS_DATA_DIR', 'data') }}/bronze/sec_fsds/{name}/*/*.parquet', union_by_name=true)"
+    tables:
+      - name: sub
+        description: Submissions. One row per filing (adsh), with company and filing metadata.
+      - name: num
+        description: Numeric XBRL facts. One row per value reported in a filing.
+      - name: tag
+        description: XBRL tag definitions (standard taxonomy and company-custom tags).
+      - name: pre
+        description: How each tag is presented in the filing's statements (statement, line, label).
