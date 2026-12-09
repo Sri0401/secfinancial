@@ -30,6 +30,22 @@ deallens-fsds bronze   --start 2019q1 --end 2025q4   # -> data/bronze/sec_fsds/<
 Each zip is saved with a `.manifest.json` recording its source URL, retrieval time, SHA-256
 and terms of use. Files already downloaded and verified are skipped.
 
+### Transform with dbt
+
+The dbt project in [transform/dbt](transform/dbt) types and tests the bronze data. Locally it
+runs on DuckDB, reading the bronze Parquet directly; BigQuery is the cloud target. Run it from
+the repository root:
+
+```bash
+pip install -e ".[dev,transform]"
+dbt build --project-dir transform/dbt --profiles-dir transform/dbt
+```
+
+This builds the `staging` views (`stg_sec_fsds__submissions`, `__facts`, `__tags`,
+`__presentation`) and the `reference.sic_scope` seed in `data/warehouse/deallens.duckdb`, then
+runs their data tests. CI runs the same build on a tiny generated data set
+(`tests/transform`).
+
 ---
 
 ## Data sources and terms of use

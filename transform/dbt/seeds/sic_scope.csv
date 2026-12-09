@@ -1,0 +1,5 @@
+sector_key,sector_name,sic_code_from,sic_code_to
+application_software,Prepackaged software,7372,7372
+medical_devices,Surgical and medical instruments,3841,3841
+specialty_retail,Miscellaneous retail,5900,5999
+industrial_machinery,Industrial and commercial machinery and computer equipment,3500,3599

@@ -1,0 +1,20 @@
+name: deallens
+version: "0.1.0"
+config-version: 2
+profile: deallens
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  deallens:
+    staging:
+      +materialized: view
+      +schema: staging
+
+seeds:
+  deallens:
+    +schema: reference

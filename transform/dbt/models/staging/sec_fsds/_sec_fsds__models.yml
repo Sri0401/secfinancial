@@ -1,0 +1,118 @@
+version: 2
+
+models:
+  - name: stg_sec_fsds__submissions
+    description: One row per SEC filing (accession number), typed, with lineage to the source zip.
+    columns:
+      - name: accession_number
+        description: SEC accession number (adsh), e.g. 0000320193-24-000123. Primary key.
+        data_tests: [unique, not_null]
+      - name: cik
+        description: SEC Central Index Key of the filer.
+        data_tests: [not_null]
+      - name: company_name
+        data_tests: [not_null]
+      - name: sic_code
+        description: Standard Industrial Classification code. NULL for some funds and foreign filers.
+      - name: form_type
+        description: Form filed, e.g. 10-K, 10-Q, 10-K/A, 20-F.
+        data_tests: [not_null]
+      - name: fiscal_period
+        data_tests:
+          - accepted_values:
+              arguments:
+                # Values allowed by the FSDS technical documentation.
+                values: [FY, Q1, Q2, Q3, Q4, H1, H2, M9, T1, T2, T3, M8, CY]
+      - name: filer_status
+        description: 1-LAF large accelerated, 2-ACC accelerated, 3-SRA smaller reporting accelerated, 4-NON non-accelerated, 5-SML smaller reporting.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1-LAF, 2-ACC, 3-SRA, 4-NON, 5-SML]
+      - name: filed_date
+        data_tests: [not_null]
+      - name: accepted_at
+        data_tests: [not_null]
+      - name: source_sha256
+        description: SHA-256 of the quarterly zip this row came from (see its .manifest.json).
+        data_tests: [not_null]
+
+  - name: stg_sec_fsds__facts
+    description: One row per numeric XBRL fact, typed. Amounts are exact decimals, never floats.
+    data_tests:
+      - unique_combination:
+          arguments:
+            # Natural key per the FSDS technical documentation.
+            columns: [accession_number, tag, taxonomy_version, period_end_date, duration_quarters, unit_of_measure, segments, coregistrant]
+          config:
+            # Strict for company-wide facts, which every metric is built from. Dimensional facts
+            # are excluded: in 2019q1-2025q4, 308 rows in 7 filings (investment funds' schedules
+            # of investments) repeat a key because two holdings share the same segment text,
+            # e.g. two forward contracts with one bank. Profiled 2026-12-09.
+            where: "segments is null"
+    columns:
+      - name: accession_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sec_fsds__submissions')
+                field: accession_number
+      - name: tag
+        data_tests: [not_null]
+      - name: period_end_date
+        data_tests: [not_null]
+      - name: duration_quarters
+        data_tests: [not_null]
+      - name: unit_of_measure
+        data_tests: [not_null]
+      - name: value
+        description: Reported value, rounded by the SEC to 4 decimal places. NULL when the filer reported nil.
+
+  - name: stg_sec_fsds__tags
+    description: One row per XBRL tag definition (tag, taxonomy version), deduplicated across quarters.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [tag, taxonomy_version]
+    columns:
+      - name: tag
+        data_tests: [not_null]
+      - name: instant_or_duration
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [I, D]
+      - name: credit_or_debit
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [C, D]
+
+  - name: stg_sec_fsds__presentation
+    description: One row per presented statement line in a filing.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [accession_number, report_number, line_number]
+    columns:
+      - name: statement_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [BS, IS, CF, EQ, CI, SI, UN, CP]
+      - name: accession_number
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_sec_fsds__submissions')
+                field: accession_number
+
+seeds:
+  - name: sic_scope
+    description: >
+      The SIC ranges in DealLens's screening universe (PROJECT_PLAN.md section 3). A filing is in
+      scope when its SIC code falls between sic_code_from and sic_code_to, inclusive.
+    columns:
+      - name: sector_key
+        data_tests: [unique, not_null]

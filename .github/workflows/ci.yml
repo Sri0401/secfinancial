@@ -14,11 +14,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev,transform]"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
-      # Tests use a fake SEC server: CI never contacts SEC.gov.
+      # Tests use a fake SEC server: CI never contacts SEC.gov. tests/transform also runs
+      # `dbt build` (models + data tests) on a tiny bronze data set made by the same code.
       - run: pytest
 
   terraform:

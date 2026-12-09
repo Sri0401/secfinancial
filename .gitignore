@@ -27,3 +27,10 @@ data/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# dbt
+transform/dbt/target/
+transform/dbt/dbt_packages/
+transform/dbt/logs/
+logs/
+.user.yml
