@@ -14,6 +14,14 @@ models:
     staging:
       +materialized: view
       +schema: staging
+    # Tables from here on: they filter the ~92M staged facts down to the screening universe
+    # once, instead of rescanning the bronze Parquet on every query.
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
 
 seeds:
   deallens:

@@ -1,0 +1,41 @@
+metric_key,metric_label,statement,period_type,unit_of_measure
+revenue,Revenue,income_statement,duration,USD
+cost_of_revenue,Cost of revenue,income_statement,duration,USD
+gross_profit,Gross profit,income_statement,duration,USD
+research_and_development,Research and development expense,income_statement,duration,USD
+selling_general_and_administrative,"Selling, general and administrative expense",income_statement,duration,USD
+selling_and_marketing,Selling and marketing expense,income_statement,duration,USD
+general_and_administrative,General and administrative expense,income_statement,duration,USD
+operating_expenses,Operating expenses,income_statement,duration,USD
+operating_income,Operating income (loss),income_statement,duration,USD
+interest_expense,Interest expense,income_statement,duration,USD
+pretax_income,Income (loss) before income taxes,income_statement,duration,USD
+income_tax,Income tax expense (benefit),income_statement,duration,USD
+net_income,Net income (loss),income_statement,duration,USD
+eps_diluted,Diluted earnings per share,income_statement,duration,USD
+diluted_shares,Weighted-average diluted shares outstanding,income_statement,duration,shares
+depreciation_and_amortization,"Depreciation, depletion and amortization",cash_flow,duration,USD
+depreciation,Depreciation,cash_flow,duration,USD
+amortization_of_intangibles,Amortization of intangible assets,cash_flow,duration,USD
+share_based_compensation,Share-based compensation,cash_flow,duration,USD
+cash_from_operations,Net cash from operating activities,cash_flow,duration,USD
+capital_expenditure,Purchases of property and equipment,cash_flow,duration,USD
+cash_from_investing,Net cash from investing activities,cash_flow,duration,USD
+cash_from_financing,Net cash from financing activities,cash_flow,duration,USD
+share_repurchases,Repurchases of common stock,cash_flow,duration,USD
+acquisitions,"Acquisitions, net of cash acquired",cash_flow,duration,USD
+cash_and_equivalents,Cash and cash equivalents,balance_sheet,instant,USD
+short_term_investments,Short-term investments,balance_sheet,instant,USD
+accounts_receivable,"Accounts receivable, net",balance_sheet,instant,USD
+inventory,"Inventory, net",balance_sheet,instant,USD
+current_assets,Total current assets,balance_sheet,instant,USD
+total_assets,Total assets,balance_sheet,instant,USD
+goodwill,Goodwill,balance_sheet,instant,USD
+accounts_payable,Accounts payable,balance_sheet,instant,USD
+deferred_revenue_current,"Deferred revenue, current",balance_sheet,instant,USD
+current_liabilities,Total current liabilities,balance_sheet,instant,USD
+long_term_debt_current,"Long-term debt, current portion",balance_sheet,instant,USD
+long_term_debt_noncurrent,"Long-term debt, non-current",balance_sheet,instant,USD
+total_liabilities,Total liabilities,balance_sheet,instant,USD
+stockholders_equity,Stockholders' equity,balance_sheet,instant,USD
+liabilities_and_equity,Total liabilities and stockholders' equity,balance_sheet,instant,USD
