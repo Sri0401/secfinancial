@@ -4,6 +4,8 @@ A governed, evaluated, agentic due-diligence platform for private-equity deal sc
 
 See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full design and
 [ADR-001](docs/adr/0001-architecture.md) for the key architecture decisions.
+Bugs found along the way, with their causes and fixes, are in the
+[issue log](docs/issues/README.md).
 
 ## Getting started
 
@@ -41,10 +43,29 @@ pip install -e ".[dev,transform]"
 dbt build --project-dir transform/dbt --profiles-dir transform/dbt
 ```
 
-This builds the `staging` views (`stg_sec_fsds__submissions`, `__facts`, `__tags`,
-`__presentation`) and the `reference.sic_scope` seed in `data/warehouse/deallens.duckdb`, then
-runs their data tests. CI runs the same build on a tiny generated data set
-(`tests/transform`).
+This builds three layers in `data/warehouse/deallens.duckdb` and runs their data tests:
+
+| Layer | Models | What it holds |
+|---|---|---|
+| `staging` (views) | `stg_sec_fsds__submissions`, `__facts`, `__tags`, `__presentation` | Bronze FSDS, typed and renamed |
+| `intermediate` | `int_sec_fsds__annual_filings`, `int_xbrl_concept_map` | 10-Ks of the screening universe; one value per company, fiscal year and metric |
+| `marts` | `dim_company`, `fct_financial_facts`, `metric_annual` | Companies; metrics with lineage to filing and tag; one wide row per company-year with margins, EBITDA proxy, FCF, leverage and growth |
+
+The core modelling step is `int_xbrl_concept_map`. Filers tag the same concept in different
+ways, so the seed [`xbrl_tag_priority`](transform/dbt/seeds/xbrl_tag_priority.csv) ranks the
+us-gaap tags accepted for each of the 40 metrics in
+[`xbrl_metrics`](transform/dbt/seeds/xbrl_metrics.csv), and the highest-ranked tag a filing
+reports wins. Only company-wide, current-period facts count. When a 10-K/A restates a year, its
+values replace the original 10-K's. Reconciliation tests check that total assets equal total
+liabilities and equity, and that gross profit equals revenue minus cost of revenue. They warn
+on isolated mismatches and fail the build only on a systematic one.
+
+Every mart has an enforced dbt contract in
+[`_marts__models.yml`](transform/dbt/models/marts/_marts__models.yml), so the build fails if a
+column is added, dropped or changes type without the contract changing too.
+
+A full build on 2019q1-2025q4 takes about 5 minutes and covers about 940 companies and 4,300
+company-years. CI runs the same build on a tiny generated data set (`tests/transform`).
 
 ---
 

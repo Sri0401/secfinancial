@@ -1,0 +1,241 @@
+version: 2
+
+# Every mart has an enforced contract: the build fails if a model's columns or types differ from
+# the ones listed here. Two types are spelled differently per warehouse, matching the
+# type_amount() and type_ratio() macros (YAML cannot call macros); they are written out once
+# and reused through the YAML anchors `amount` and `ratio`.
+
+models:
+  - name: dim_company
+    config:
+      contract: {enforced: true}
+    description: One row per company in the screening universe, as of its latest annual report.
+    columns:
+      - name: cik
+        data_type: integer
+        constraints: [{type: not_null}]
+        description: SEC Central Index Key. Primary key.
+        data_tests: [unique, not_null]
+      - name: company_name
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: sic_code
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: sector_key
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('sic_scope')
+                field: sector_key
+      - {name: business_country, data_type: string}
+      - {name: business_state, data_type: string}
+      - {name: incorporation_country, data_type: string}
+      - {name: incorporation_state, data_type: string}
+      - {name: filer_status, data_type: string}
+      - {name: fiscal_year_end_mmdd, data_type: string}
+      - name: first_fiscal_year
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: last_fiscal_year
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: n_fiscal_years
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: latest_accession_number
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: latest_filed_date
+        data_type: date
+        constraints: [{type: not_null}]
+
+  - name: fct_financial_facts
+    config:
+      contract: {enforced: true}
+    description: >
+      One row per company, fiscal year and standardised metric, with lineage to the SEC filing
+      and XBRL tag the value came from. Every number an agent quotes is meant to come from here
+      or from metric_annual.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [cik, fiscal_year, metric_key]
+    columns:
+      - name: cik
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_company')
+                field: cik
+      - name: fiscal_year
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: period_end_date
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: metric_key
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: metric_label
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: statement
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: value
+        data_type: &amount "{{ 'decimal(38, 4)' if target.type == 'duckdb' else 'bignumeric' }}"
+        constraints: [{type: not_null}]
+        description: >
+          Amount as reported, in unit_of_measure (USD or shares). Diluted EPS is USD per share;
+          SEC FSDS gives its unit as plain USD.
+        data_tests: [not_null]
+      - name: unit_of_measure
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: source_tag
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: source_tag_priority
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: source_accession_number
+        data_type: string
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: source_form_type
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: source_filed_date
+        data_type: date
+        constraints: [{type: not_null}]
+
+  - name: metric_annual
+    config:
+      contract: {enforced: true}
+    description: >
+      One row per company and fiscal year with every standardised metric as a column, plus
+      derived figures: gross profit (revenue minus cost of revenue when not tagged), EBITDA
+      proxy (operating income plus D&A), free cash flow (operating cash flow minus capex),
+      total and net debt, margins, leverage, YoY growth and 3-year revenue CAGR.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [cik, fiscal_year]
+    columns:
+      - name: cik
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: company_name
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: sector_key
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: fiscal_year
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: period_end_date
+        data_type: date
+        constraints: [{type: not_null}]
+      - {name: revenue, data_type: *amount}
+      - {name: cost_of_revenue, data_type: *amount}
+      - {name: research_and_development, data_type: *amount}
+      - {name: selling_and_marketing, data_type: *amount}
+      - {name: general_and_administrative, data_type: *amount}
+      - {name: operating_expenses, data_type: *amount}
+      - {name: operating_income, data_type: *amount}
+      - {name: interest_expense, data_type: *amount}
+      - {name: pretax_income, data_type: *amount}
+      - {name: income_tax, data_type: *amount}
+      - {name: net_income, data_type: *amount}
+      - {name: eps_diluted, data_type: *amount}
+      - {name: diluted_shares, data_type: *amount}
+      - {name: depreciation, data_type: *amount}
+      - {name: amortization_of_intangibles, data_type: *amount}
+      - {name: share_based_compensation, data_type: *amount}
+      - {name: cash_from_operations, data_type: *amount}
+      - {name: capital_expenditure, data_type: *amount}
+      - {name: cash_from_investing, data_type: *amount}
+      - {name: cash_from_financing, data_type: *amount}
+      - {name: share_repurchases, data_type: *amount}
+      - {name: acquisitions, data_type: *amount}
+      - {name: cash_and_equivalents, data_type: *amount}
+      - {name: short_term_investments, data_type: *amount}
+      - {name: accounts_receivable, data_type: *amount}
+      - {name: inventory, data_type: *amount}
+      - {name: current_assets, data_type: *amount}
+      - {name: total_assets, data_type: *amount}
+      - {name: goodwill, data_type: *amount}
+      - {name: accounts_payable, data_type: *amount}
+      - {name: deferred_revenue_current, data_type: *amount}
+      - {name: current_liabilities, data_type: *amount}
+      - {name: long_term_debt_current, data_type: *amount}
+      - {name: long_term_debt_noncurrent, data_type: *amount}
+      - {name: total_liabilities, data_type: *amount}
+      - {name: stockholders_equity, data_type: *amount}
+      - {name: liabilities_and_equity, data_type: *amount}
+      - {name: gross_profit, data_type: *amount}
+      - name: is_gross_profit_derived
+        data_type: boolean
+        constraints: [{type: not_null}]
+        description: TRUE when gross_profit is revenue minus cost of revenue, not a tagged value.
+      - {name: selling_general_and_administrative, data_type: *amount}
+      - name: depreciation_and_amortization
+        data_type: *amount
+        description: >
+          Total D&A as tagged, or else depreciation plus amortization of intangibles when the
+          filer tags only those parts.
+      - name: is_da_derived
+        data_type: boolean
+        constraints: [{type: not_null}]
+        description: TRUE when depreciation_and_amortization is the sum of its parts.
+      - name: ebitda
+        data_type: *amount
+        description: Operating income plus depreciation and amortization (a proxy, not reported).
+      - {name: free_cash_flow, data_type: *amount}
+      - name: total_debt
+        data_type: *amount
+        description: >
+          Current plus non-current long-term debt. NULL when the filer tags neither, which can
+          mean no debt or untagged debt. Each side is one tag (straight debt preferred over
+          convertible notes), so a filer showing both on separate lines is understated.
+      - name: net_debt
+        data_type: *amount
+        description: Total debt minus cash and equivalents and short-term investments.
+      - name: gross_margin
+        data_type: &ratio "{{ 'double' if target.type == 'duckdb' else 'float64' }}"
+      - {name: operating_margin, data_type: *ratio}
+      - {name: net_margin, data_type: *ratio}
+      - {name: ebitda_margin, data_type: *ratio}
+      - {name: fcf_margin, data_type: *ratio}
+      - {name: rnd_to_revenue, data_type: *ratio}
+      - {name: sga_to_revenue, data_type: *ratio}
+      - {name: sbc_to_revenue, data_type: *ratio}
+      - {name: fcf_to_ebitda, data_type: *ratio}
+      - name: net_debt_to_ebitda
+        data_type: *ratio
+        description: NULL when EBITDA is zero or negative.
+      - name: revenue_growth_yoy
+        data_type: *ratio
+        description: >
+          Revenue over the prior fiscal year's, minus 1. NULL when the prior year is missing or
+          its revenue is not positive.
+      - {name: gross_margin_change_yoy, data_type: *ratio}
+      - name: revenue_cagr_3y
+        data_type: *ratio
+        description: Compound annual revenue growth over the 3 years ending this fiscal year.

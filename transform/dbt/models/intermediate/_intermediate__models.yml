@@ -1,0 +1,113 @@
+version: 2
+
+models:
+  - name: int_sec_fsds__annual_filings
+    description: >
+      Annual reports (10-K, 10-K/A) of companies whose SIC code is in the screening universe
+      (seed sic_scope), with the fiscal year each one reports on. Each company has one period
+      end date per fiscal year.
+    data_tests:
+      - unique_combination:
+          arguments:
+            # Several filings can cover one year (original and amendments), but only one period.
+            columns: [cik, fiscal_year, period_end_date, accession_number]
+    columns:
+      - name: accession_number
+        data_tests: [unique, not_null]
+      - name: cik
+        data_tests: [not_null]
+      - name: sector_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('sic_scope')
+                field: sector_key
+      - name: fiscal_year
+        description: >
+          Year the fiscal year is labelled with: the period end's calendar year, minus one when
+          it ends in January to March (the SEC FSDS convention).
+        data_tests: [not_null]
+      - name: form_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [10-K, 10-K/A]
+
+  - name: int_xbrl_concept_map
+    description: >
+      One value per company, fiscal year and standardised metric, resolved from many XBRL tags
+      by the priority ranking in the xbrl_tag_priority seed. Each row records the tag and
+      filing it came from.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [cik, fiscal_year, metric_key]
+    columns:
+      - name: metric_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('xbrl_metrics')
+                field: metric_key
+      - name: value
+        data_tests: [not_null]
+      - name: source_tag
+        description: The XBRL tag the value was reported under.
+        data_tests: [not_null]
+      - name: source_tag_priority
+        description: Rank of source_tag for this metric; 1 is the preferred tag.
+        data_tests: [not_null]
+      - name: source_accession_number
+        description: The filing the value was reported in.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_sec_fsds__annual_filings')
+                field: accession_number
+
+seeds:
+  - name: xbrl_metrics
+    description: >
+      The standardised metrics DealLens builds from XBRL: label, the statement it belongs to,
+      whether it is a flow over the year (duration) or a balance at year end (instant), and
+      the unit its facts must be reported in.
+    columns:
+      - name: metric_key
+        data_tests: [unique, not_null]
+      - name: statement
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [income_statement, cash_flow, balance_sheet]
+      - name: period_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [duration, instant]
+      - name: unit_of_measure
+        data_tests: [not_null]
+
+  - name: xbrl_tag_priority
+    description: >
+      The us-gaap tags accepted for each metric, ranked: when a filing reports several, the
+      lowest priority number wins. Ranks were chosen by profiling in-scope 10-Ks for
+      2019-2025, e.g. `Revenues` ranks above `RevenueFromContractWithCustomer...` because
+      where both are reported (69 filings) they differ in 48, `Revenues` being the total.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [metric_key, priority]
+    columns:
+      - name: tag
+        description: A tag maps to one metric only, so no fact is counted twice.
+        data_tests: [unique, not_null]
+      - name: metric_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('xbrl_metrics')
+                field: metric_key

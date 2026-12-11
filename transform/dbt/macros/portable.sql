@@ -30,6 +30,23 @@
 {% macro bigquery__type_amount() %}bignumeric{% endmacro %}
 
 
+{#
+  Ratios (margins, growth rates, multiples) are 8-byte floats: they are derived, not
+  reported, so exact decimals buy nothing. NULL when the denominator is zero or NULL.
+#}
+{% macro type_ratio() %}
+  {{ return(adapter.dispatch('type_ratio', 'deallens')()) }}
+{% endmacro %}
+
+{% macro duckdb__type_ratio() %}double{% endmacro %}
+
+{% macro bigquery__type_ratio() %}float64{% endmacro %}
+
+{% macro ratio(numerator, denominator) %}
+  (cast({{ numerator }} as {{ type_ratio() }}) / nullif(cast({{ denominator }} as {{ type_ratio() }}), 0))
+{% endmacro %}
+
+
 {# FSDS booleans are the text '1' / '0'. #}
 {% macro flag(column) %}
   ({{ column }} = '1')
