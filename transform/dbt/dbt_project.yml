@@ -9,6 +9,14 @@ seed-paths: ["seeds"]
 test-paths: ["tests"]
 clean-targets: ["target", "dbt_packages"]
 
+# Which companies make it into the screening_universe mart.
+vars:
+  scope_first_fiscal_year: 2019
+  scope_last_fiscal_year: 2024
+  scope_min_revenue_usd: 100000000
+  scope_excluded_sic_from: 3570
+  scope_excluded_sic_to: 3579
+
 models:
   deallens:
     staging:

@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "httpx>=0.27",
     "duckdb>=1.1",
+    "lxml>=5.3",
 ]
 
 [project.optional-dependencies]
@@ -22,11 +23,15 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.8",
     "mypy>=1.13",
+    "lxml-stubs>=0.5",
     "pre-commit>=4.0",
 ]
 
 [project.scripts]
 deallens-fsds = "deallens.ingestion.sec.fsds:main"
+deallens-10k = "deallens.ingestion.sec.tenk:main"
+deallens-sections = "deallens.processing.build_sections:main"
+deallens-chunks = "deallens.processing.build_chunks:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/deallens"]
