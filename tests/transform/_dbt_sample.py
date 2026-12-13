@@ -7,6 +7,7 @@ so these tests also guard the contract between ingestion and dbt. They never con
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -82,8 +83,16 @@ def land_sample(data_dir: Path, files: dict[str, str]) -> None:
     fsds.land_bronze(quarter, data_dir)
 
 
-def dbt_build(dbt_main: Any, data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Run `dbt build` on data_dir and return each node's status, keyed by node name."""
+def dbt_build(
+    dbt_main: Any,
+    data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dbt_vars: dict[str, int] | None = None,
+) -> dict[str, str]:
+    """Run `dbt build` on data_dir and return each node's status, keyed by node name.
+
+    dbt_vars override the vars in dbt_project.yml.
+    """
     monkeypatch.setenv("DEALLENS_DATA_DIR", data_dir.as_posix())
     (data_dir / "warehouse").mkdir(exist_ok=True)
     result = dbt_main.dbtRunner().invoke(
@@ -93,6 +102,7 @@ def dbt_build(dbt_main: Any, data_dir: Path, monkeypatch: pytest.MonkeyPatch) ->
             "--profiles-dir", str(PROJECT_DIR),
             "--target-path", str(data_dir / "dbt_target"),
             "--log-path", str(data_dir / "dbt_logs"),
+            "--vars", json.dumps(dbt_vars or {}),
         ]
     )  # fmt: skip
     assert result.exception is None, result.exception
