@@ -130,6 +130,130 @@ exactly.
 Tokens are counted as words and punctuation marks. An embedding model's own count runs
 somewhat higher, so a model limited to 512 tokens may cut off the end of the longest passages.
 
+### Embed passages and build the search index
+
+```bash
+pip install -e ".[dev,transform,retrieval]"   # for a GPU, install a CUDA build of torch first
+deallens-embed --limit 3   # try a few companies first
+deallens-embed             # every strategy; -> data/silver/sec_10k_embeddings/model=*/
+deallens-index             # -> data/index/passages.duckdb
+```
+
+`deallens-embed` turns each passage, with its one-line `context`, into a vector using the
+open model [`bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5) (384
+dimensions), pinned to one revision. The model is downloaded once from Hugging Face. On a
+GTX 1650 laptop GPU all 309,042 passages take about 2 hours and 15 minutes. The job can be
+stopped and resumed: it skips companies whose passages have not changed since they were
+embedded. Each vector records `n_model_tokens`, the model's own token count. The model reads at
+most 512 tokens, so anything past that is not embedded. This cuts the end off most
+`fixed_512` passages and roughly half of every `fixed_1024` passage. E1 has to account for
+it.
+
+`deallens-index` loads the passages and vectors into one DuckDB file. Each strategy gets a
+BM25 keyword index over its passages and their context. A model is included only once every
+passage has its vector. [ADR-002](docs/adr/0002-local-search-index.md) explains why the index
+is in DuckDB rather than Postgres + pgvector for now.
+
+### Search
+
+```bash
+deallens-search "customer concentration risk"
+deallens-search "exposure to interest rates" --mode bm25 --item 7A --year 2023 -k 5
+deallens-search "supply chain disruption" --sector industrial_machinery --max-repeat-share 0.9
+deallens-search "how concentrated is OraSure's revenue in FY2023?" --rerank
+```
+
+| Mode | How it ranks |
+|---|---|
+| `bm25` | Keywords, with stemming, over the passage and its context line |
+| `dense` | Cosine similarity of the question's vector to every passage that passes the filters (exact, not approximate) |
+| `hybrid` (default) | The top 100 of both, fused with Reciprocal Rank Fusion (k = 60) |
+
+Filters work in every mode: `--cik`, `--year`, `--item`, `--sector` (each repeatable), and
+`--max-repeat-share`, which leaves out passages repeated from the company's previous year, such
+as boilerplate risk factors. `--json` prints one hit per line for scripts. Every hit carries its
+source link.
+
+`--rerank` adds a second stage: the open cross-encoder
+[`bge-reranker-base`](https://huggingface.co/BAAI/bge-reranker-base), pinned to one revision,
+reads the question together with each of the top 50 results (with their context line) and
+reorders them. It reads at most 512 tokens of question and passage together, so the end of a
+long passage is not scored. The model is downloaded once (1.1 GB). Reranking is skipped when
+`--cik` and `--year` each name one value: within a single filing hybrid search alone ranks
+better and ten times faster (experiment E2, below).
+
+### Build the retrieval golden set
+
+Experiments E1 and E2 need questions whose answers are known. Only 14 of FinanceBench's 150
+questions concern our companies and years, and most of those are about Item 8's statements, so
+the questions are generated from the filings themselves, with a free local LLM.
+
+Install [Ollama](https://ollama.com/download), then:
+
+```bash
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # 2.5 GB; fits a 4 GB GPU
+deallens-golden generate --limit 5           # try a few first
+deallens-golden generate                      # -> data/gold/retrieval_v1/
+deallens-golden label
+```
+
+`generate` draws 100 passages per Item (1, 1A, 7, 7A) from the `section` strategy with a fixed
+seed, at most one per company and Item, leaving out short passages and tables. For each one the
+model writes a question an analyst might ask, naming the company and fiscal year, plus the
+sentences that answer it copied word for word (the evidence quote). A question is kept only if:
+
+- the quote really is in the passage, and is at least 8 words long;
+- the question names the company and the fiscal year;
+- it copies no phrase longer than 6 words from the passage. Questions written from a passage
+  tend to reuse its wording, which favours keyword search, and this limits that bias.
+
+Every reply is kept in `candidates.jsonl` with the reason it was rejected, so the acceptance
+rate can be reported. The run can be stopped and resumed.
+
+`label` finds every passage that contains each evidence quote, in all three chunking
+strategies, so one set of questions serves all of E1. A passage from the filing the question
+asks about gets grade 2. The same quote in another year's filing of the company (text repeated
+year to year) gets grade 1. Strict scores count grade 2 only; lenient scores count both.
+
+### Run retrieval experiments E1 and E2
+
+```bash
+deallens-eval-retrieval e1          # chunking: fixed_512, fixed_1024, section, section + parent
+deallens-eval-retrieval e2          # method: bm25, dense, hybrid, + company/year filter, + rerank
+```
+
+E2's rerank variants reorder hybrid search's top 50 with `bge-reranker-base`, once without
+and once with the company/year filter. A variant that adds one step to another is also
+compared with that variant, as are E1's parent variant and `section`, so each step's own
+effect is tested and not only its difference from the first variant.
+
+On golden set v1, reranking lifts MRR@10 from 0.407 to 0.740 without the filter, but lowers it
+from 0.783 to 0.691 with the filter, where every candidate comes from one filing. The ablation
+`deallens-eval-retrieval e2-ctx` checks whether the passages' context line misleads the
+reranker there: scoring the passage text alone does worse still (0.632), so the context line
+is not the cause. Fusing the reranked and hybrid rankings with RRF gained at most +0.02 MRR@10
+offline, with the weight tuned on the same questions: not worth ten times the latency. Search
+therefore reranks only when the filters do not fix one company and one year.
+
+Each run writes `data/eval/retrieval/<experiment>/<time>/`: every question's scores, and a
+summary table with means, 95% bootstrap intervals, and paired differences from the first
+variant. The summary also records the git commit, marked `-dirty` if the code had uncommitted
+changes.
+
+| Metric | What it measures |
+|---|---|
+| Hit@k | Share of questions with a relevant passage in the top k |
+| Recall@10 | Share of a question's relevant passages found in the top 10 |
+| MRR@10 | 1 / rank of the first relevant passage, averaged |
+| nDCG@10 | Ranking quality with grades: gain 3 for grade 2, 1 for grade 1 |
+| Tokens@5 | Text the top 5 results would hand to an LLM: the cost side of bigger chunks |
+
+Hit, Recall and MRR are strict, with a lenient Hit@10 beside them. nDCG counts grade-1
+passages in its ideal ranking. A search restricted to the year the question names cannot
+reach them by design, so for that variant nDCG understates quality; compare it on Hit and MRR.
+E1's parent variant searches `section` passages and returns each one's parent (up to 2,048
+tokens) once. A parent is as relevant as its best passage.
+
 ---
 
 ## Data sources and terms of use
@@ -146,10 +270,26 @@ brings it into the project.
 | [EDGAR 10-K filings](https://www.sec.gov/edgar/sec-api-documentation) (submissions API and Archives) | SEC | The SEC's [webmaster FAQ](https://www.sec.gov/about/webmaster-frequently-asked-questions) says "EDGAR public filing content are free to access and reuse", under the same website policy. Accessed under the SEC's [fair-access rules](https://www.sec.gov/os/accessing-edgar-data) | 2026-12-11 |
 | [FinanceBench](https://github.com/patronus-ai/financebench) (open sample of 150 QA pairs) | Patronus AI | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (per the [Hugging Face dataset card](https://huggingface.co/datasets/PatronusAI/financebench)): non-commercial use, with attribution | 2026-12-08 |
 
+### Software and models
+
+Open-source software is listed in [`pyproject.toml`](pyproject.toml). Components that hold or
+transform the data, or that are downloaded at run time, are also listed here.
+
+| Component | Provider | Licence | Licence checked |
+|---|---|---|---|
+| [DuckDB](https://duckdb.org) and its [`fts`](https://github.com/duckdb/duckdb-fts) extension | DuckDB Foundation | MIT ([LICENSE](https://github.com/duckdb/duckdb/blob/main/LICENSE), [fts LICENSE](https://github.com/duckdb/duckdb-fts/blob/main/LICENSE)); the [FAQ](https://duckdb.org/faq) says there is no paid edition | 2026-12-13 |
+| [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) embedding model | Beijing Academy of Artificial Intelligence (BAAI) | MIT, per the model card, which adds that the models "can be used for commercial purposes free of charge" | 2026-12-13 |
+| [bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base) cross-encoder, reranks search results | Beijing Academy of Artificial Intelligence (BAAI) | MIT, per the model card, which adds that the models "can be used for commercial purposes free of charge" | 2026-12-14 |
+| [Ollama](https://ollama.com) (runs LLMs locally) | Ollama | MIT ([LICENSE](https://github.com/ollama/ollama/blob/main/LICENSE)) | 2026-12-13 |
+| [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) LLM, writes golden-set questions | Qwen team, Alibaba Cloud | Apache 2.0, per the model card's licence tag; no restriction on outputs | 2026-12-13 |
+
 ### Credits and citations
 
 - **SEC data.** Source: U.S. Securities and Exchange Commission, Financial Statement Data Sets
   and EDGAR filings, <https://www.sec.gov>.
+- **BGE embeddings and reranker.** Shitao Xiao, Zheng Liu, Peitian Zhang and Niklas Muennighoff.
+  *C-Pack: Packaged Resources To Advance General Chinese Embedding.* 2023.
+  [arXiv:2309.07597](https://arxiv.org/abs/2309.07597).
 - **FinanceBench.** Pranab Islam, Anand Kannappan, Douwe Kiela, Rebecca Qian, Nino Scherrer and
   Bertie Vidgen. *FinanceBench: A New Benchmark for Financial Question Answering.* 2023.
   [arXiv:2311.11944](https://arxiv.org/abs/2311.11944).
@@ -193,3 +333,4 @@ Patronus AI.
 |---|---|---|
 | [FRED](https://fred.stlouisfed.org) (Federal Reserve Bank of St. Louis) | Its [terms](https://fred.stlouisfed.org/legal/) prohibit storing FRED content in a database and using it to develop machine-learning systems, which DealLens's lakehouse and AI design require | 2026-12-08 |
 | Kaggle copies of the SEC financial statement data | Not needed: the official SEC files are used directly | 2026-12-08 |
+| [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) reranker | The model is tagged Apache 2.0, but it is trained on [MS MARCO](https://microsoft.github.io/msmarco/), whose terms say the datasets "are intended for non-commercial research purposes only" and grant no licence. `bge-reranker-base` (MIT) is used instead | 2026-12-14 |
