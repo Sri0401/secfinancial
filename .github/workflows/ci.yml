@@ -14,13 +14,49 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -e ".[dev,transform]"
+      - run: pip install -e ".[dev,transform,serve,azure]"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
       # Tests use a fake SEC server: CI never contacts SEC.gov. tests/transform also runs
       # `dbt build` (models + data tests) on a tiny bronze data set made by the same code.
       - run: pytest
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t deallens-api .
+      - name: Make a tiny data set from the test fixtures
+        run: >
+          docker run --rm -v deallens-data:/data -v "$PWD/tests:/tests:ro" deallens-api
+          python -c "import sys; sys.path.insert(0, '/tests');
+          from pathlib import Path; from fakes import write_chunks, write_warehouse;
+          from deallens.retrieval import build_index;
+          d = Path('/data'); write_warehouse(d); write_chunks(d); build_index.build(d)"
+      # No network: this fails if the image needs to download anything to serve requests.
+      - name: Serve it and search
+        run: |
+          docker run -d --name api --network none -v deallens-data:/data \
+            -e DEALLENS_API_KEY=ci-only-not-a-secret deallens-api
+          docker exec -i api python - <<'EOF'
+          import json, time, urllib.request
+          def call(path, body=None):
+              headers = {"X-API-Key": "ci-only-not-a-secret", "Content-Type": "application/json"}
+              data = json.dumps(body).encode() if body else None
+              request = urllib.request.Request("http://127.0.0.1:8000" + path, data, headers)
+              return json.load(urllib.request.urlopen(request, timeout=10))
+          for attempt in range(30):
+              try:
+                  call("/health")
+                  break
+              except OSError:
+                  time.sleep(1)
+          assert call("/companies?name=bolt")[0]["cik"] == 2
+          assert call("/search", {"query": "steel shortages"})[0]["cik"] == 2
+          EOF
+      - if: failure()
+        run: docker logs api
 
   terraform:
     runs-on: ubuntu-latest

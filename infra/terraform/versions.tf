@@ -2,20 +2,25 @@ terraform {
   required_version = ">= 1.9"
 
   required_providers {
-    google = {
-      source  = "hashicorp/google"
-      version = "~> 6.0"
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
     }
   }
 
-  # Remote state in GCS. Supply the bucket at init time:
-  #   terraform init -backend-config="bucket=<state-bucket>"
-  backend "gcs" {
-    prefix = "deallens/state"
-  }
+  # State is kept in a local file, which .gitignore excludes. One person deploys this for now;
+  # move it to an azurerm backend before a second person or CI does.
 }
 
-provider "google" {
-  project = var.project_id
-  region  = var.region
+provider "azurerm" {
+  # The subscription is read from ARM_SUBSCRIPTION_ID, so its id is never written in the repo.
+  features {}
+  storage_use_azuread = true # account keys are switched off
+
+  # Registering every provider needs rights and time; register the few used here once by hand.
+  resource_provider_registrations = "none"
 }

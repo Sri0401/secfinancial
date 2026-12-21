@@ -1,6 +1,6 @@
 # ADR-001: Architecture and build order
 
-- **Status:** Accepted
+- **Status:** Accepted; the cloud is now Azure, see [ADR-003](0003-azure-and-agent.md)
 - **Date:** 2026-12-08
 
 ## Context
@@ -30,7 +30,8 @@ provider's official pages, and every dataset is credited in the README.
 5. **Local-first storage.** Locally, the lake is Parquet on disk under `data/`, queried with
    DuckDB. In GCP, the same layout lives in the GCS lake bucket and BigQuery. The
    docker-compose stack (Postgres + pgvector, MinIO) is added when the retrieval phase
-   needs it; Docker is not yet installed on the development machine.
+   needs it; Docker is not yet installed on the development machine. (Superseded for the
+   search index by [ADR-002](0002-local-search-index.md): DuckDB first, pgvector in E4.)
 6. **Python layout.** All Python code lives in one package, `src/deallens/<area>`, instead
    of the plan's top-level folders. This avoids name clashes (for example `api`, `agents`)
    and gives one installable package. Non-Python assets (`infra/`, `transform/dbt/`, `docs/`)

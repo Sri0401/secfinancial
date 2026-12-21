@@ -1,0 +1,6 @@
+# Allow-list: only what the Dockerfile copies can reach the image, so never .env or data.
+*
+!pyproject.toml
+!README.md
+!src
+**/__pycache__
