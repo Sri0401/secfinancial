@@ -1,6 +1,6 @@
 # ADR-001: Architecture and build order
 
-- **Status:** Accepted
+- **Status:** Accepted; the cloud is now Azure, see [ADR-003](0003-azure-and-agent.md)
 - **Date:** 2026-12-08
 
 ## Context

@@ -5,11 +5,29 @@ resolved. Typos and lint errors fixed before they affected a run are left out.
 
 | ID | Found | Issue | Impact | Status |
 |---|---|---|---|---|
+| [006](#006-mcp-clients-could-not-see-why-a-call-failed) | 2026-12-21 | MCP clients could not see why a call failed | None: caught by a test before first use | Resolved |
 | [005](#005-secs-dataset-omits-facts-from-some-10-ks) | 2026-12-11 | SEC's dataset omits facts from some 10-Ks | Two companies fall outside the screening universe | Accepted (source data limitation) |
 | [004](#004-diluted-eps-was-empty-for-every-company) | 2026-12-11 | Diluted EPS was empty for every company | One of 40 metrics missing from the marts | Resolved |
 | [003](#003-duplicate-keys-in-secs-fact-data) | 2026-12-09 | Duplicate keys in SEC's fact data | None on metrics | Resolved (source data limitation) |
 | [002](#002-quoted-fields-broke-the-parquet-conversion) | 2026-12-08 | Quoted fields broke the Parquet conversion | Load stopped; 15 quarters held wrong text and were rebuilt | Resolved |
 | [001](#001-env-files-written-by-powershell-were-misread) | 2026-12-08 | `.env` files written by PowerShell were misread | None: caught before the first download | Resolved |
+
+---
+
+## 006: MCP clients could not see why a call failed
+
+**Found:** 2026-12-21, by a test that sends the MCP server a forbidden query.
+
+**What happened.** The client got only "Error executing tool query_financials". An agent could
+not learn that its SQL was refused, or why, so it could not correct it.
+
+**Why.** The MCP SDK hides the message of any exception that is not its own `ToolError`, so that
+internal details do not leak. Ours were ordinary `ValueError`s.
+
+**Resolution.** The server turns the two exceptions written for callers (`ToolError` and
+`UnsafeSqlError`) into the SDK's `ToolError`. All others stay hidden.
+
+**Prevention.** The test checks that the reason reaches the client.
 
 ---
 

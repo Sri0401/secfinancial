@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import numpy as np
 
 from deallens.processing import build_chunks
@@ -90,3 +91,51 @@ def write_chunks(
         for cik, rows in by_cik.items():
             path = build_chunks.output_dir(data_dir) / f"strategy={strategy}" / f"cik={cik}.parquet"
             build_chunks._write(rows, path)
+
+
+class ScriptedModel:
+    """A language model that gives the replies it was handed, in order, and records its calls."""
+
+    name = "scripted"
+
+    def __init__(self, *replies: dict[str, Any]) -> None:
+        self.replies = list(replies)
+        self.calls: list[tuple[str, str]] = []  # (system, user)
+
+    def chat_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((system, user))
+        return self.replies.pop(0)
+
+
+def write_warehouse(data_dir: Path) -> None:
+    """Write a dbt warehouse holding the two companies of PASSAGES."""
+    path = data_dir / "warehouse" / "deallens.duckdb"
+    path.parent.mkdir(parents=True)
+    ratios = ", ".join(
+        f"0.25::DOUBLE AS {name}"
+        for name in (
+            "revenue_growth_yoy", "revenue_cagr_3y", "gross_margin", "operating_margin",
+            "ebitda_margin", "fcf_margin", "net_debt_to_ebitda",
+        )
+    )  # fmt: skip
+    amounts = ", ".join(
+        f"1000000::DECIMAL(38, 4) AS {name}"
+        for name in ("ebitda", "net_income", "free_cash_flow", "total_debt", "net_debt")
+    )
+    with duckdb.connect(path.as_posix()) as con:
+        con.execute(f"""
+            CREATE SCHEMA marts;
+            CREATE TABLE marts.dim_company AS
+                SELECT * FROM (VALUES (1, 'Acme Corp', 'software', 2022, 2023),
+                                      (2, 'Bolt Inc', 'machinery', 2023, 2023))
+                t(cik, company_name, sector_key, first_fiscal_year, last_fiscal_year);
+            CREATE TABLE marts.metric_annual AS
+                SELECT t.*, {amounts}, {ratios}
+                FROM (VALUES (1, 'Acme Corp', 'software', 2022, 100000000::DECIMAL(38, 4)),
+                             (1, 'Acme Corp', 'software', 2023, 125000000),
+                             (2, 'Bolt Inc', 'machinery', 2023, 80000000))
+                t(cik, company_name, sector_key, fiscal_year, revenue);
+            CREATE TABLE marts.screening_universe AS SELECT cik FROM marts.dim_company;
+            CREATE TABLE marts.screening_filings AS SELECT cik FROM marts.dim_company;
+            CREATE TABLE marts.fct_financial_facts AS SELECT cik FROM marts.dim_company;
+        """)

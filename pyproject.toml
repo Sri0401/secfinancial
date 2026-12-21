@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "deallens"
 version = "0.1.0"
-description = "Governed, evaluated, agentic due-diligence platform for private-equity deal screening on GCP"
+description = "Governed, evaluated, agentic due-diligence platform for private-equity deal screening on Azure"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -25,6 +25,14 @@ transform = [
     "dbt-core>=1.10,<2",
     "dbt-duckdb>=1.10,<2",
 ]
+# The agent, the REST API and the MCP server.
+serve = [
+    "fastapi>=0.115",
+    "mcp>=2.4,<3",
+    "pydantic>=2.10",
+    "sqlglot>=30,<31",
+    "uvicorn>=0.30",
+]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
@@ -43,6 +51,9 @@ deallens-index = "deallens.retrieval.build_index:main"
 deallens-search = "deallens.retrieval.search:main"
 deallens-golden = "deallens.evaluation.build_golden:main"
 deallens-eval-retrieval = "deallens.evaluation.run_retrieval:main"
+deallens-ask = "deallens.agent.analyst:main"
+deallens-api = "deallens.serving.api:main"
+deallens-mcp = "deallens.serving.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/deallens"]

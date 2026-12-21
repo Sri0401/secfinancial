@@ -3,6 +3,10 @@
 
 ---
 
+> **Changed on 2026-12-21:** the cloud is Azure, not GCP, and the agent does not use Google
+> ADK. [ADR-003](docs/adr/0003-azure-and-agent.md) maps each GCP service below to its
+> replacement. The rest of this plan is kept as first written.
+
 ## 1. The problem
 
 Private-equity deal teams screen hundreds of public companies (as targets, comparables or

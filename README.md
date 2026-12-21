@@ -1,9 +1,10 @@
 # DealLens
 
-A governed, evaluated, agentic due-diligence platform for private-equity deal screening on GCP.
+A governed, evaluated, agentic due-diligence platform for private-equity deal screening on Azure.
 
 See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full design and
 [ADR-001](docs/adr/0001-architecture.md) for the key architecture decisions.
+[ADR-003](docs/adr/0003-azure-and-agent.md) moves the plan from GCP to Azure.
 Bugs found along the way, with their causes and fixes, are in the
 [issue log](docs/issues/README.md).
 
@@ -35,8 +36,7 @@ and terms of use. Files already downloaded and verified are skipped.
 ### Transform with dbt
 
 The dbt project in [transform/dbt](transform/dbt) types and tests the bronze data. Locally it
-runs on DuckDB, reading the bronze Parquet directly; BigQuery is the cloud target. Run it from
-the repository root:
+runs on DuckDB, reading the bronze Parquet directly. Run it from the repository root:
 
 ```bash
 pip install -e ".[dev,transform]"
@@ -254,6 +254,62 @@ reach them by design, so for that variant nDCG understates quality; compare it o
 E1's parent variant searches `section` passages and returns each one's parent (up to 2,048
 tokens) once. A parent is as relevant as its best passage.
 
+### Ask questions
+
+```bash
+pip install -e ".[dev,transform,serve]"
+deallens-ask "How did Paycom's gross margin change from FY2022 to FY2024?"
+```
+
+The agent plans SQL over the marts and searches over the 10-Ks, runs them, and writes short
+claims that each cite a source. Ordinary code then checks every claim: one that cites nothing, or
+contains a number its sources do not, is left out and reported with the reason. This checks
+numbers, not meaning, and answer quality has not been measured yet (experiment E3).
+
+It uses the local Ollama model above by default. Set `DEALLENS_LLM=openai` in `.env` to use a
+hosted model instead, such as an Azure OpenAI deployment, which needs no local memory.
+
+SQL written by a model is restricted in three ways: a parser allows only a single `SELECT` over
+the five marts with known functions; the database is opened read-only with file and network access
+off; and queries stop after 10 seconds. Filing text is treated as untrusted: the model sees it
+only after its last chance to call a tool.
+
+### REST API and MCP server
+
+```bash
+deallens-api      # http://127.0.0.1:8000, docs at /docs; set DEALLENS_API_KEY first
+```
+
+| Route | What it does |
+|---|---|
+| `GET /companies?name=` | Finds companies by name |
+| `GET /companies/{cik}` | A company's details and main metrics by year |
+| `POST /sql` | Runs one checked `SELECT` over the marts |
+| `POST /search` | Searches 10-K passages |
+| `POST /ask` | Runs the agent |
+| `GET /health` | Health check; the only data-free route, and the only one open without `X-API-Key` |
+
+`deallens-mcp` offers the same tools, without the agent, to any
+[MCP](https://modelcontextprotocol.io) client over stdin and stdout. Set it as the client's
+command, with `DEALLENS_DATA_DIR` as an absolute path. Both use keyword search, so neither loads
+the embedding model.
+
+### Azure infrastructure
+
+[infra/terraform](infra/terraform) defines a resource group, a data lake (ADLS Gen2, identity
+access only), an identity for the API that can read only the `gold` container, and an optional
+budget alert. Nothing is deployed until you run `apply`:
+
+```bash
+az login
+export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+terraform -chdir=infra/terraform init
+terraform -chdir=infra/terraform plan
+```
+
+Student subscriptions allow only a few regions. List yours with
+`az policy assignment list --query "[].parameters.listOfAllowedLocations.value"`.
+
 ---
 
 ## Data sources and terms of use
@@ -282,6 +338,7 @@ transform the data, or that are downloaded at run time, are also listed here.
 | [bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base) cross-encoder, reranks search results | Beijing Academy of Artificial Intelligence (BAAI) | MIT, per the model card, which adds that the models "can be used for commercial purposes free of charge" | 2026-12-14 |
 | [Ollama](https://ollama.com) (runs LLMs locally) | Ollama | MIT ([LICENSE](https://github.com/ollama/ollama/blob/main/LICENSE)) | 2026-12-13 |
 | [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) LLM, writes golden-set questions | Qwen team, Alibaba Cloud | Apache 2.0, per the model card's licence tag; no restriction on outputs | 2026-12-13 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [FastAPI](https://github.com/fastapi/fastapi), [sqlglot](https://github.com/tobymao/sqlglot), [Pydantic](https://github.com/pydantic/pydantic) | Their respective projects | MIT, per each repository's LICENSE | 2026-12-21 |
 
 ### Credits and citations
 

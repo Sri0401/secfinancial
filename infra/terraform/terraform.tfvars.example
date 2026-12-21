@@ -1,3 +1,4 @@
-project_id  = "your-gcp-project-id"
-region      = "us-central1"
-environment = "dev"
+location       = "australiaeast"
+environment    = "dev"
+alert_email    = "" # set to get budget alerts
+monthly_budget = 5
