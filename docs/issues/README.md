@@ -5,10 +5,34 @@ resolved. Typos and lint errors fixed before they affected a run are left out.
 
 | ID | Found | Issue | Impact | Status |
 |---|---|---|---|---|
+| [005](#005-secs-dataset-omits-facts-from-some-10-ks) | 2026-12-11 | SEC's dataset omits facts from some 10-Ks | Two companies fall outside the screening universe | Accepted (source data limitation) |
 | [004](#004-diluted-eps-was-empty-for-every-company) | 2026-12-11 | Diluted EPS was empty for every company | One of 40 metrics missing from the marts | Resolved |
 | [003](#003-duplicate-keys-in-secs-fact-data) | 2026-12-09 | Duplicate keys in SEC's fact data | None on metrics | Resolved (source data limitation) |
 | [002](#002-quoted-fields-broke-the-parquet-conversion) | 2026-12-08 | Quoted fields broke the Parquet conversion | Load stopped; 15 quarters held wrong text and were rebuilt | Resolved |
 | [001](#001-env-files-written-by-powershell-were-misread) | 2026-12-08 | `.env` files written by PowerShell were misread | None: caught before the first download | Resolved |
+
+---
+
+## 005: SEC's dataset omits facts from some 10-Ks
+
+**Found:** 2026-12-11, while checking why large companies were missing a year of revenue before
+fixing the screening universe.
+
+**What happened.** ITT has no FY2023 revenue and Intuit no FY2024 revenue, although both report
+it in the 10-K itself.
+
+**Why.** SEC's Financial Statement Data Sets hold only part of those two filings. SEC's original
+zips list 187 and 221 values for them, and none is revenue. The pipeline loaded what the zips
+contain.
+
+**Resolution.** Accepted. The screening universe requires revenue for every year, so ITT and
+Intuit are left out rather than filled with estimates. They stay in the other marts, with the
+missing values shown as NULL. The next year's 10-K repeats prior-year figures, so it could fill
+such gaps later if needed.
+
+**Prevention.** None possible at the source. The every-year revenue rule keeps partly reported
+companies out of the universe, and `assert_screening_universe_is_complete` checks that each
+company in it has a 10-K for every year.
 
 ---
 

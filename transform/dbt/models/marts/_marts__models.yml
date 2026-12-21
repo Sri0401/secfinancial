@@ -239,3 +239,72 @@ models:
       - name: revenue_cagr_3y
         data_type: *ratio
         description: Compound annual revenue growth over the 3 years ending this fiscal year.
+
+  - name: screening_universe
+    config:
+      contract: {enforced: true}
+    description: >
+      The companies DealLens analyses in depth, about 200 of them: revenue for every fiscal
+      year from FY2019 to FY2024, at least $100M of it in FY2024, and no computer-hardware
+      makers (SIC 357x). Survivors only, so averages are biased towards established companies.
+    columns:
+      - name: cik
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_company')
+                field: cik
+      - name: company_name
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: sector_key
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: sic_code
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: latest_revenue
+        data_type: *amount
+        constraints: [{type: not_null}]
+        description: Revenue in the last fiscal year of the window, in USD.
+
+  - name: screening_filings
+    config:
+      contract: {enforced: true}
+    description: >
+      The original 10-Ks whose text is downloaded and indexed: one per company in
+      screening_universe and fiscal year.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [cik, fiscal_year]
+    columns:
+      - name: accession_number
+        data_type: string
+        constraints: [{type: not_null}]
+        description: SEC's identifier for the filing. Primary key.
+        data_tests: [unique, not_null]
+      - name: cik
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: company_name
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: sector_key
+        data_type: string
+        constraints: [{type: not_null}]
+      - name: fiscal_year
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: period_end_date
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: filed_date
+        data_type: date
+        constraints: [{type: not_null}]

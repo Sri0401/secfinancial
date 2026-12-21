@@ -18,6 +18,15 @@ FY22 = "0000000001-23-000001"  # ACME's FY2022 10-K
 FY23_AMENDED = "0000000001-24-000002"  # 10-K/A restating ACME's FY2023 revenue
 BANK = "0000000002-24-000001"  # a bank: outside the screening universe
 RETAILER = "0000000003-24-000001"  # a retailer whose year ends in January
+HARDWARE_FY23 = "0000000004-24-000001"  # a computer maker: in the marts, not in the universe
+HARDWARE_FY22 = "0000000004-23-000001"
+
+# The screening-universe rules, scaled down to the sample data.
+SCOPE_VARS = {
+    "scope_first_fiscal_year": 2022,
+    "scope_last_fiscal_year": 2023,
+    "scope_min_revenue_usd": 500,
+}
 
 SUB_ROWS = [
     sub_row(FY23),
@@ -26,6 +35,9 @@ SUB_ROWS = [
     sub_row(BANK, cik="2", name="FIRST BANK", sic="6022"),
     sub_row(RETAILER, cik="3", name="SPORTS RETAIL", sic="5940", period="20240131",
             filed="20240320"),
+    sub_row(HARDWARE_FY23, cik="4", name="COMPUTER MAKER", sic="3571"),
+    sub_row(HARDWARE_FY22, cik="4", name="COMPUTER MAKER", sic="3571", period="20221231",
+            filed="20230215"),
 ]  # fmt: skip
 
 NUM_ROWS = [
@@ -54,6 +66,8 @@ NUM_ROWS = [
     num_row(FY22, "Revenues", "20221231", 4, "800"),
     num_row(BANK, "Revenues", "20231231", 4, "5"),
     num_row(RETAILER, "Revenues", "20240131", 4, "10"),
+    num_row(HARDWARE_FY23, "Revenues", "20231231", 4, "2000"),
+    num_row(HARDWARE_FY22, "Revenues", "20221231", 4, "2000"),
 ]
 
 
@@ -62,7 +76,7 @@ def warehouse(tmp_path_factory: pytest.TempPathFactory) -> duckdb.DuckDBPyConnec
     data_dir = tmp_path_factory.mktemp("marts")
     land_sample(data_dir, sample_files(SUB_ROWS, NUM_ROWS))
     with pytest.MonkeyPatch.context() as monkeypatch:
-        statuses = dbt_build(dbt_main, data_dir, monkeypatch)
+        statuses = dbt_build(dbt_main, data_dir, monkeypatch, SCOPE_VARS)
     assert set(statuses.values()) <= {"success", "pass"}, statuses
     return duckdb.connect(str(data_dir / "warehouse" / "deallens.duckdb"))
 
@@ -78,6 +92,7 @@ def test_universe_is_filtered_by_sic_and_uses_sec_fiscal_years(
     assert companies == [
         (1, "application_software", 2022, 2023),
         (3, "specialty_retail", 2023, 2023),
+        (4, "industrial_machinery", 2022, 2023),
     ]
 
 
@@ -117,3 +132,17 @@ def test_metric_annual_derives_ratios_and_growth(warehouse: duckdb.DuckDBPyConne
     assert row["revenue_growth_yoy"] == pytest.approx(1100 / 800 - 1)
     # Three years of history are not there, so no CAGR rather than one over a shorter span.
     assert row["revenue_cagr_3y"] is None
+
+
+def test_screening_universe_and_the_filings_to_download(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # The retailer is too small and has one year only; the computer maker's SIC is excluded.
+    universe = warehouse.execute("select cik, latest_revenue from marts.screening_universe")
+    assert universe.fetchall() == [(1, Decimal("1100"))]
+
+    filings = warehouse.execute(
+        "select fiscal_year, accession_number from marts.screening_filings order by fiscal_year"
+    )
+    # FY2023 is the original 10-K, not the 10-K/A that restated its revenue.
+    assert filings.fetchall() == [(2022, FY22), (2023, FY23)]
