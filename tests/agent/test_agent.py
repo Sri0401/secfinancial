@@ -265,6 +265,9 @@ def test_model_settings_are_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DEALLENS_LLM_URL", raising=False)
     with pytest.raises(llm.LlmError, match="DEALLENS_LLM_URL"):
         llm.from_env()
+    monkeypatch.setenv("DEALLENS_LLM", "none")
+    with pytest.raises(llm.LlmError, match="is off"):
+        llm.from_env()
     monkeypatch.setenv("DEALLENS_LLM", "other")
     with pytest.raises(llm.LlmError, match="unknown"):
         llm.from_env()

@@ -123,13 +123,15 @@ class Retriever:
 
     def bm25_ids(self, query: str, k: int, filters: Filters) -> list[tuple[str, float]]:
         where, params = filters.where()
+        # Threads add up a score's terms in any order, so equal passages can differ by 1e-15.
+        # Rounding makes them tie, and chunk_id then orders them the same way every time.
         return [
             (chunk_id, float(score))
             for chunk_id, score in self.con.execute(
                 f"SELECT chunk_id, score FROM ("
                 f"  SELECT p.chunk_id, fts_main_{self.passages}.match_bm25(p.chunk_id, ?) AS score"
                 f"  FROM {self.passages} p WHERE {where}"
-                f") WHERE score IS NOT NULL ORDER BY score DESC, chunk_id LIMIT ?",
+                f") WHERE score IS NOT NULL ORDER BY round(score, 9) DESC, chunk_id LIMIT ?",
                 [query, *params, k],
             ).fetchall()
         ]

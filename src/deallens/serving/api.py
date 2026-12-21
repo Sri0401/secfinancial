@@ -23,6 +23,7 @@ from deallens.agent.sql_guard import UnsafeSqlError
 from deallens.agent.tools import MAX_PASSAGES, MAX_ROWS, Platform, Table, ToolError
 from deallens.config import Settings
 from deallens.retrieval.search import Hit
+from deallens.serving import bundle
 
 MIN_KEY_CHARS = 16
 
@@ -103,10 +104,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
-    settings = Settings.from_env()
+    data_dir = Settings.from_env().data_dir
     try:
-        app = create_app(Platform(settings.data_dir), os.environ.get("DEALLENS_API_KEY", ""))
-    except (FileNotFoundError, ValueError) as exc:
+        if lake_url := os.environ.get("DEALLENS_LAKE_URL"):
+            data_dir = data_dir / "from_lake"  # never over a full index built on this machine
+            bundle.fetch(bundle.LakeStore(lake_url), data_dir)
+        app = create_app(Platform(data_dir), os.environ.get("DEALLENS_API_KEY", ""))
+    except (FileNotFoundError, ValueError, bundle.BundleError) as exc:
         parser.error(str(exc))
     uvicorn.run(app, host=args.host, port=args.port)
     return 0

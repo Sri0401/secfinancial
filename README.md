@@ -298,7 +298,8 @@ the embedding model.
 
 [infra/terraform](infra/terraform) defines a resource group, a data lake (ADLS Gen2, identity
 access only), an identity for the API that can read only the `gold` container, and an optional
-budget alert. Nothing is deployed until you run `apply`:
+budget alert. It can also run the API on Container Apps, scaled to zero when idle. Nothing is
+deployed until you run `apply`:
 
 ```bash
 az login
@@ -309,6 +310,33 @@ terraform -chdir=infra/terraform plan
 
 Student subscriptions allow only a few regions. List yours with
 `az policy assignment list --query "[].parameters.listOfAllowedLocations.value"`.
+
+#### Deploy the API
+
+The [Dockerfile](Dockerfile) packs code only. When the container starts, it downloads its data
+from the lake with its managed identity and checks each file's SHA-256. The data is a small
+bundle: the marts, and `section` passages with keyword search. CI builds the image and tests it
+with no network, but the deployment itself has not been run yet.
+
+1. Publish the image: run the *Publish image* workflow on GitHub (it must be on `main` first), then
+   make the `deallens-api` package public.
+2. Create the lake and the vault, then upload the data and an API key. The first upload can be
+   refused for a few minutes, until Azure has applied the new permissions.
+
+   ```bash
+   terraform -chdir=infra/terraform apply
+   deallens-bundle                                  # -> data/gold/serving/
+   az storage blob upload-batch --auth-mode login --overwrite \
+     --account-name $(terraform -chdir=infra/terraform output -raw lake_account) \
+     --destination gold --destination-path serving --source data/gold/serving
+   az keyvault secret set --name deallens-api-key --output none \
+     --vault-name $(terraform -chdir=infra/terraform output -raw key_vault) \
+     --value "$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+   ```
+3. Start the API: `terraform -chdir=infra/terraform apply -var api_image=ghcr.io/<owner>/deallens-api:<commit>`
+
+`/ask` is off in the cloud until a hosted model is configured (`DEALLENS_LLM=none`). Remove
+everything with `terraform -chdir=infra/terraform destroy`.
 
 ---
 
@@ -338,7 +366,7 @@ transform the data, or that are downloaded at run time, are also listed here.
 | [bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base) cross-encoder, reranks search results | Beijing Academy of Artificial Intelligence (BAAI) | MIT, per the model card, which adds that the models "can be used for commercial purposes free of charge" | 2026-12-14 |
 | [Ollama](https://ollama.com) (runs LLMs locally) | Ollama | MIT ([LICENSE](https://github.com/ollama/ollama/blob/main/LICENSE)) | 2026-12-13 |
 | [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) LLM, writes golden-set questions | Qwen team, Alibaba Cloud | Apache 2.0, per the model card's licence tag; no restriction on outputs | 2026-12-13 |
-| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [FastAPI](https://github.com/fastapi/fastapi), [sqlglot](https://github.com/tobymao/sqlglot), [Pydantic](https://github.com/pydantic/pydantic) | Their respective projects | MIT, per each repository's LICENSE | 2026-12-21 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [FastAPI](https://github.com/fastapi/fastapi), [sqlglot](https://github.com/tobymao/sqlglot), [Pydantic](https://github.com/pydantic/pydantic), [Azure SDK for Python](https://github.com/Azure/azure-sdk-for-python) | Their respective projects | MIT, per each repository's LICENSE | 2026-12-21 |
 
 ### Credits and citations
 

@@ -69,7 +69,7 @@ def build(data_dir: Path, models: list[str] | None = None) -> dict[str, list[str
     with duckdb.connect(partial.as_posix()) as con:
         con.execute("INSTALL fts; LOAD fts")
         for strategy in STRATEGIES:
-            _add_passages(con, chunks / f"strategy={strategy}", strategy)
+            add_passages(con, chunks / f"strategy={strategy}", strategy)
             included[strategy] = []
             for model in models or embedded_models(data_dir):
                 source = build_embeddings.output_dir(data_dir, model) / f"strategy={strategy}"
@@ -93,7 +93,8 @@ def build(data_dir: Path, models: list[str] | None = None) -> dict[str, list[str
     return included
 
 
-def _add_passages(con: duckdb.DuckDBPyConnection, source: Path, strategy: str) -> None:
+def add_passages(con: duckdb.DuckDBPyConnection, source: Path, strategy: str) -> None:
+    """Add one strategy's passages and their BM25 index."""
     table = passages_table(strategy)
     con.execute(
         f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?) ORDER BY chunk_id",

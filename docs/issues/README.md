@@ -5,12 +5,34 @@ resolved. Typos and lint errors fixed before they affected a run are left out.
 
 | ID | Found | Issue | Impact | Status |
 |---|---|---|---|---|
+| [007](#007-keyword-search-ordered-tied-passages-at-random) | 2026-12-21 | Keyword search ordered tied passages at random | Small run-to-run differences in E1 and E2, not yet measured | Resolved; E1 and E2 to be rerun |
 | [006](#006-mcp-clients-could-not-see-why-a-call-failed) | 2026-12-21 | MCP clients could not see why a call failed | None: caught by a test before first use | Resolved |
 | [005](#005-secs-dataset-omits-facts-from-some-10-ks) | 2026-12-11 | SEC's dataset omits facts from some 10-Ks | Two companies fall outside the screening universe | Accepted (source data limitation) |
 | [004](#004-diluted-eps-was-empty-for-every-company) | 2026-12-11 | Diluted EPS was empty for every company | One of 40 metrics missing from the marts | Resolved |
 | [003](#003-duplicate-keys-in-secs-fact-data) | 2026-12-09 | Duplicate keys in SEC's fact data | None on metrics | Resolved (source data limitation) |
 | [002](#002-quoted-fields-broke-the-parquet-conversion) | 2026-12-08 | Quoted fields broke the Parquet conversion | Load stopped; 15 quarters held wrong text and were rebuilt | Resolved |
 | [001](#001-env-files-written-by-powershell-were-misread) | 2026-12-08 | `.env` files written by PowerShell were misread | None: caught before the first download | Resolved |
+
+---
+
+## 007: Keyword search ordered tied passages at random
+
+**Found:** 2026-12-21, while checking that the small serving bundle ranks passages like the full
+index. 4 of 15 questions gave the same ten passages in a different order.
+
+**What happened.** The same BM25 search on the same index could return tied passages in a
+different order each time. The bundle was not at fault: the full index did not repeat itself.
+
+**Why.** A BM25 score is a sum over the question's words. DuckDB's threads add the terms in
+varying order, and floating-point sums depend on order. Passages with identical text, common in
+filings repeated each year, then differed by about 1e-15, so the tie-break on `chunk_id` was
+never reached.
+
+**Resolution.** Scores are rounded to 9 decimals for sorting, so ties are real ties. Hybrid search
+is affected too, since it fuses these ranks. The saved E1 and E2 results predate the fix.
+
+**Prevention.** A test gives two passages scores that differ only by rounding, and requires them in
+order of id.
 
 ---
 

@@ -1,8 +1,9 @@
 """Language models the agent can use, all behind one method: a reply that matches a JSON schema.
 
-Two kinds are supported, chosen in the environment (see .env.example):
+Set DEALLENS_LLM in the environment (see .env.example):
     ollama   an open model on this machine, free (the default)
     openai   any endpoint with the OpenAI chat API, such as an Azure OpenAI deployment
+    none     no model: the tools work, asking questions does not
 """
 
 from __future__ import annotations
@@ -97,4 +98,6 @@ def from_env() -> ChatModel:
             raise LlmError(f"DEALLENS_LLM=openai also needs {', '.join(missing)}")
         model, url, key = (os.environ[n] for n in names)
         return OpenAiChat(model, url, key)
-    raise LlmError(f"unknown DEALLENS_LLM {provider!r}; use ollama or openai")
+    if provider == "none":
+        raise LlmError("asking questions is off: no language model is set (DEALLENS_LLM=none)")
+    raise LlmError(f"unknown DEALLENS_LLM {provider!r}; use ollama, openai or none")

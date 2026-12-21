@@ -33,6 +33,11 @@ serve = [
     "sqlglot>=30,<31",
     "uvicorn>=0.30",
 ]
+# Reads the data lake with a managed identity.
+azure = [
+    "azure-identity>=1.19",
+    "azure-storage-blob>=12.24",
+]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
@@ -53,6 +58,7 @@ deallens-golden = "deallens.evaluation.build_golden:main"
 deallens-eval-retrieval = "deallens.evaluation.run_retrieval:main"
 deallens-ask = "deallens.agent.analyst:main"
 deallens-api = "deallens.serving.api:main"
+deallens-bundle = "deallens.serving.bundle:main"
 deallens-mcp = "deallens.serving.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]

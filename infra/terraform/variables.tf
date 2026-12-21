@@ -32,3 +32,9 @@ variable "budget_start" {
   type        = string
   default     = "2026-12-01T00:00:00Z"
 }
+
+variable "api_image" {
+  description = "Public container image of the API, tagged with a commit. Empty: no API is deployed."
+  type        = string
+  default     = ""
+}

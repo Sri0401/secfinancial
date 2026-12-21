@@ -95,6 +95,22 @@ def test_bm25_matches_words_and_their_stems(retriever: Retriever) -> None:
     assert hits[0].source_url == "https://www.sec.gov/2/2023.htm"
 
 
+def test_bm25_orders_passages_whose_scores_differ_only_by_rounding(
+    retriever: Retriever, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    con = duckdb.connect()
+    # Stands in for the full-text index: "b" scores higher than "a", by float noise alone.
+    con.execute("CREATE TABLE p AS SELECT unnest(['b', 'a', 'c']) AS chunk_id")
+    con.execute("CREATE SCHEMA fts_main_p")
+    con.execute(
+        "CREATE MACRO fts_main_p.match_bm25(id, q) AS "
+        "CASE id WHEN 'b' THEN 2.0000000000000004::DOUBLE WHEN 'a' THEN 2.0::DOUBLE ELSE 3.0 END"
+    )
+    monkeypatch.setattr(retriever, "con", con)
+    monkeypatch.setattr(retriever, "passages", "p")
+    assert [cid for cid, _ in retriever.bm25_ids("q", 3, Filters())] == ["c", "a", "b"]
+
+
 def test_bm25_matches_company_names_through_the_context_line(retriever: Retriever) -> None:
     hits = retriever.search("Bolt pumps", "bm25", k=10)
     assert {h.cik for h in hits} == {2}

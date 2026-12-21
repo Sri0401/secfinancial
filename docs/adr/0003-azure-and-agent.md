@@ -32,8 +32,8 @@ The development laptop has 7.9 GB of RAM, so nothing here may depend on a large 
    | Service accounts | Managed identities (in Terraform now) |
    | BigQuery | DuckDB over the lake's Parquet for now |
    | Cloud SQL + pgvector | Azure Database for PostgreSQL + pgvector (E4) |
-   | Cloud Run | Container Apps |
-   | Secret Manager, Cloud KMS | Key Vault |
+   | Cloud Run | Container Apps (in Terraform now) |
+   | Secret Manager, Cloud KMS | Key Vault (API key only, in Terraform now) |
    | Vertex AI, Gemini | Any model with the OpenAI API, or a local open model |
    | Cloud Composer | Airflow, run locally |
 
@@ -49,6 +49,9 @@ The development laptop has 7.9 GB of RAM, so nothing here may depend on a large 
    `deallens.agent.tools`.
 7. **Serving uses keyword search by default.** Hybrid search ranks better (E2) but keeps the
    embedding model in memory. `Platform` takes an encoder when there is room for one.
+8. **The image holds code, the lake holds data.** The container downloads a small bundle at start
+   (`deallens.serving.bundle`). New data needs no new image, and a public image exposes no data.
+   GitHub's registry hosts the image for free, so Azure Container Registry is not used.
 
 ## Consequences
 
